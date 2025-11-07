@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PS RGB Viewer — DemoSpaceJr</title>
+<style>
+  :root{
+    --bg:#070707;
+    --panel:#0f0f15;
+    --muted:#9aa0a6;
+    --accent:#1070ff;
+    --glass: rgba(255,255,255,0.03);
+  }
+  html,body{height:100%;margin:0;font-family:Inter, "Segoe UI", Arial, sans-serif;background:linear-gradient(180deg,#050505 0%, #0b0b0b 100%);color:#fff}
+  .app{
+    display:flex;
+    height:100vh;
+    gap:20px;
+    padding:20px;
+    box-sizing:border-box;
+  }
+
+  /* SIDEBAR */
+  .sidebar{
+    width:260px;
+    min-width:200px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px;
+    padding:18px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    box-sizing:border-box;
+  }
+  .brand{display:flex;gap:10px;align-items:center}
+  .logo{
+    width:46px;height:46px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#8f3bff);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:18px;
+  }
+  h2{margin:0;font-size:18px}
+  .nav{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .nav button{
+    text-align:left;padding:10px 12px;border-radius:8px;border:0;background:transparent;color:var(--muted);
+    cursor:pointer;font-size:15px;display:flex;align-items:center;gap:10px;
+  }
+  .nav button.active{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));color:#fff}
+  .nav button:hover{color:#fff}
+  .section-title{font-size:13px;color:var(--muted);margin-top:8px}
+
+  /* MAIN AREA */
+  .main{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    min-width:0;
+  }
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));
+    border-radius:12px;padding:18px;box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+  }
+
+  /* RGB CONTROLS */
+  .rgb-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .lightbar{
+    height:64px;border-radius:12px;background:#000;box-shadow:0 8px 40px rgba(0,0,0,0.6), 0 0 30px rgba(0,0,0,0.4);
+    transition:background 180ms, box-shadow 180ms;
+    width:100%;
+  }
+  .controls{display:flex;gap:14px;margin-top:14px;flex-wrap:wrap}
+  .slider{
+    flex:1;min-width:200px;
+  }
+  .slider label{display:block;font-size:13px;margin-bottom:6px;color:var(--muted)}
+  input[type="range"]{width:100%}
+
+  /* GAMEPAD VIEWER */
+  .viewer-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .controller{
+    width:520px;max-width:100%;aspect-ratio:520/240;border-radius:14px;padding:18px;background:linear-gradient(180deg,#0b0b0d, #050507);box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+    display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;
+  }
+
+  /* simplified svg-based controller */
+  .pad-svg{width:95%;height:100%}
+  .btn{
+    transition: transform 80ms ease, filter 80ms;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.6));
+    transform-origin:center;
+  }
+  .btn.active{ transform:translateY(-6px) scale(1.06);
+    filter: drop-shadow(0 10px 30px rgba(0,0,0,0.7)) drop-shadow(0 0 20px currentColor); }
+
+  .statusline{color:var(--muted);font-size:14px;margin-top:6px}
+  .info{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .chip{background:var(--glass);padding:8px 10px;border-radius:8px;color:var(--muted);font-size:13px}
+  .settings{display:flex;gap:8px;align-items:center}
+
+  /* responsive: sidebar collapse below 900px */
+  @media (max-width:900px){
+    .app{flex-direction:column;padding:12px}
+    .sidebar{width:100%;display:flex;flex-direction:row;align-items:center;padding:10px;overflow:auto}
+    .nav{flex-direction:row}
+    .nav button{white-space:nowrap}
+  }
+
+  /* small helper: index labels on buttons */
+  .index-label{font-size:11px;color:var(--muted);display:block;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar card" aria-label="sidebar">
+      <div class="brand">
+        <div class="logo">PS</div>
+        <div>
+          <h2>PS RGB Viewer</h2>
+          <div style="font-size:12px;color:var(--muted)">DemoSpaceJr / PS_RGB_Viewer</div>
+        </div>
+      </div>
+
+      <div class="nav" role="navigation" aria-label="main nav">
+        <button id="nav-rgb" class="active">🎨 RGB Controller</button>
+        <button id="nav-viewer">🎮 Gamepad Viewer</button>
+        <button id="nav-settings">⚙️ Settings</button>
+      </div>
+
+      <div class="section-title">Quick info</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="chip">Gamepad: <span id="gp-name">Bağlı değil</span></div>
+        <div class="chip">GitHub Pages: DemoSpaceJr/PS_RGB_Viewer</div>
+        <div class="chip">Test: klavye ile de dene (WASD, 1-4)</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- RGB Card -->
+      <section id="panel-rgb" class="card" aria-labelledby="rgb-title">
+        <div class="rgb-top">
+          <div>
+            <h3 id="rgb-title" style="margin:0">RGB Kontrol</h3>
+            <div class="statusline">Işık barını sliderlarla veya bağlı gamepad ile kontrol et.</div>
+          </div>
+          <div style="min-width:240px">
+            <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+              <div class="chip">Mode: <select id="light-mode">
+                <option value="static">Static</option>
+                <option value="breathe">Breathe</option>
+                <option value="rainbow">Rainbow</option>
+              </select></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px" class="lightbar" id="lightbar"></div>
+
+        <div class="controls">
+          <div class="slider">
+            <label for="red">Red: <strong id="redVal">0</strong></label>
+            <input id="red" type="range" min="0" max="255" value="0">
+          </div>
+          <div class="slider">
+            <label for="green">Green: <strong id="greenVal">0</strong></label>
+            <input id="green" type="range" min="0" max="255" value="0">
+          </div>
+          <div class="slider">
+            <label for="blue">Blue: <strong id="blueVal">0</strong></label>
+            <input id="blue" type="range" min="0" max="255" value="0">
+          </div>
+        </div>
+      </section>
+
+      <!-- Viewer Card -->
+      <section id="panel-viewer" class="card" style="display:none;" aria-labelledby="viewer-title">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <h3 id="viewer-title" style="margin:0">Gamepad Viewer</h3>
+            <div class="statusline">Kontrolcüyü bağla, bastığın tuşlar controller üzerinde yanacak.</div>
+          </div>
+          <div class="settings">
+            <div class="chip">Controller: 
+              <select id="controller-type">
+                <option value="auto">Auto Detect</option>
+                <option value="ps5">PS5 (DualSense)</option>
+                <option value="ps4">PS4 (DualShock 4)</option>
+              </select>
+            </div>
+            <div class="chip">Simulate: <button id="kbd-toggle">Klavye</button></div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px" class="viewer-wrap">
+          <div class="controller" aria-hidden="true">
+            <!-- Simple SVG controller with identifiable buttons -->
+            <svg class="pad-svg" viewBox="0 0 1040 480" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- base shape -->
+              <rect x="40" y="40" rx="36" ry="36" width="960" height="400" fill="url(#g1)"/>
+              <defs>
+                <linearGradient id="g1" x1="0" x2="1">
+                  <stop offset="0" stop-color="#111214"/>
+                  <stop offset="1" stop-color="#060607"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Left stick -->
+              <g transform="translate(220,240)" class="btn-group">
+                <circle class="btn left-stick" id="btn-10" cx="0" cy="0" r="44" fill="#0b0b0d" stroke="#222" stroke-width="8" />
+                <circle cx="0" cy="0" r="16" fill="#222" />
+                <text x="0" y="84" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-10">10</text>
+              </g>
+
+              <!-- Right stick -->
+              <g transform="translate(820,260)" class="btn-group">
+                <circle class="btn right-stick" id="btn-11" cx="0" cy="0" r="44" fill="#0b0b0d" stroke="#222" stroke-width="8" />
+                <circle cx="0" cy="0" r="16" fill="#222" />
+                <text x="0" y="84" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-11">11</text>
+              </g>
+
+              <!-- D-pad -->
+              <g transform="translate(380,220)" class="dpad">
+                <rect id="btn-14" x="-34" y="-70" width="68" height="56" rx="10" class="btn" fill="#121214"/>
+                <rect id="btn-16" x="-34" y="14" width="68" height="56" rx="10" class="btn" fill="#121214"/>
+                <rect id="btn-17" x="-100" y="-26" width="56" height="68" rx="10" class="btn" fill="#121214"/>
+                <rect id="btn-15" x="44" y="-26" width="56" height="68" rx="10" class="btn" fill="#121214"/>
+                <text x="0" y="120" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-dpad">14..17</text>
+              </g>
+
+              <!-- Face buttons -->
+              <g transform="translate(700,200)">
+                <!-- Triangle -->
+                <g transform="translate(0,-90)">
+                  <path id="btn-3" class="btn" d="M0,-26 L22,20 L-22,20 Z" fill="#121214" stroke="#222" stroke-width="6"/>
+                  <text x="0" y="84" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-3">3</text>
+                </g>
+                <!-- Circle -->
+                <g transform="translate(90,0)">
+                  <circle id="btn-1" class="btn" cx="0" cy="0" r="30" fill="#121214" stroke="#222" stroke-width="6"/>
+                  <text x="90" y="84" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-1">1</text>
+                </g>
+                <!-- Cross -->
+                <g transform="translate(-90,0)">
+                  <g id="btn-0" class="btn">
+                    <rect x="-24" y="-8" width="48" height="16" rx="8" fill="#121214" transform="rotate(45)"/>
+                    <rect x="-24" y="-8" width="48" height="16" rx="8" fill="#121214" transform="rotate(-45)"/>
+                  </g>
+                  <text x="-90" y="84" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-0">0</text>
+                </g>
+                <!-- Square -->
+                <g transform="translate(0,80)">
+                  <rect id="btn-2" class="btn" x="-30" y="-30" width="60" height="60" rx="8" fill="#121214" stroke="#222" stroke-width="6"/>
+                  <text x="0" y="120" text-anchor="middle" fill="#9aa0a6" font-size="16" class="index-label" id="lbl-2">2</text>
+                </g>
+              </g>
+
+              <!-- Shoulder buttons L1 R1 (visual) -->
+              <g>
+                <rect id="btn-4" class="btn" x="120" y="28" rx="10" ry="10" width="160" height="34" fill="#0e0e0f"/>
+                <rect id="btn-5" class="btn" x="760" y="28" rx="10" ry="10" width="160" height="34" fill="#0e0e0f"/>
+                <text x="200" y="80" fill="#9aa0a6" font-size="14" id="lbl-4">4</text>
+                <text x="820" y="80" fill="#9aa0a6" font-size="14" id="lbl-5">5</text>
+              </g>
+
+              <!-- Touchpad / PS -->
+              <g transform="translate(520,160)">
+                <rect id="btn-12" class="btn" x="-110" y="-40" width="220" height="80" rx="12" fill="#0b0b0d" stroke="#222" stroke-width="6"/>
+                <text x="0" y="84" text-anchor="middle" fill="#9aa0a6" font-size="14" id="lbl-12">12</text>
+              </g>
+
+              <!-- small indices help text bottom -->
+              <text x="520" y="460" text-anchor="middle" fill="#6d7378" font-size="13">Buton indexleri (tarayıcıya göre değişebilir). Press a button to see which index lights.</text>
+            </svg>
+          </div>
+
+          <div style="flex:1;min-width:260px">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="chip">Connected: <span id="gp-status">Hayır</span></div>
+              <div class="chip">ID: <span id="gp-id">—</span></div>
+              <div class="chip">Axes: <span id="gp-axes">—</span></div>
+              <div class="chip">Buttons pressed: <span id="gp-pressed">—</span></div>
+              <div style="font-size:13px;color:var(--muted)">Not: Tarayıcılar controller mapping'inde farklılık gösterebilir. Eğer bir buton hangi index'te bilmiyorsan, o butona bas ve "Buttons pressed" alanına bak.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="panel-settings" class="card" style="display:none;">
+        <h3 style="margin:0">Ayarlar</h3>
+        <div style="margin-top:10px;color:var(--muted)">
+          <ul>
+            <li>Buton indexleri tarayıcıya / işletim sistemine göre farklılık gösterebilir. "Gamepad Viewer" kısmında bastığın butonun index'ini görebilirsin.</li>
+            <li>GitHub Pages deploy: repo adını <strong>PS_RGB_Viewer</strong> yap ve bu dosyayı index.html olarak koy.</li>
+            <li>Test için klavyedeki W/A/S/D ile sol joystick, 1..4 ile face butonlarını taklit edebilirsin.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+/* ---------- UI helpers ---------- */
+const navRgb = document.getElementById('nav-rgb');
+const navViewer = document.getElementById('nav-viewer');
+const navSettings = document.getElementById('nav-settings');
+const panelRgb = document.getElementById('panel-rgb');
+const panelViewer = document.getElementById('panel-viewer');
+const panelSettings = document.getElementById('panel-settings');
+
+function switchTo(panel){
+  navRgb.classList.toggle('active', panel==='rgb');
+  navViewer.classList.toggle('active', panel==='viewer');
+  navSettings.classList.toggle('active', panel==='settings');
+  panelRgb.style.display = panel==='rgb' ? '' : 'none';
+  panelViewer.style.display = panel==='viewer' ? '' : 'none';
+  panelSettings.style.display = panel==='settings' ? '' : 'none';
+}
+navRgb.onclick = ()=>switchTo('rgb');
+navViewer.onclick = ()=>switchTo('viewer');
+navSettings.onclick = ()=>switchTo('settings');
+
+/* ---------- RGB logic ---------- */
+const red = document.getElementById('red');
+const green = document.getElementById('green');
+const blue = document.getElementById('blue');
+const redVal = document.getElementById('redVal');
+const greenVal = document.getElementById('greenVal');
+const blueVal = document.getElementById('blueVal');
+const lightbar = document.getElementById('lightbar');
+const modeSelect = document.getElementById('light-mode');
+
+let dynamicInterval = null;
+function updateLightbar(r,g,b){
+  lightbar.style.background = `linear-gradient(90deg, rgba(${r},${g},${b},0.95), rgba(${Math.max(0,r-30)},${Math.max(0,g-30)},${Math.max(0,b-30)},0.95))`;
+  lightbar.style.boxShadow = `0 0 40px rgba(${r},${g},${b},0.6), inset 0 -8px 40px rgba(0,0,0,0.6)`;
+}
+function sliderChange(){
+  const r=+red.value, g=+green.value, b=+blue.value;
+  redVal.textContent=r; greenVal.textContent=g; blueVal.textContent=b;
+  if(modeSelect.value==='static') updateLightbar(r,g,b);
+}
+red.addEventListener('input', sliderChange);
+green.addEventListener('input', sliderChange);
+blue.addEventListener('input', sliderChange);
+
+modeSelect.addEventListener('change', ()=>{
+  if(dynamicInterval){ clearInterval(dynamicInterval); dynamicInterval=null; }
+  if(modeSelect.value==='breathe'){
+    let t=0;
+    dynamicInterval=setInterval(()=>{
+      t+=0.05;
+      const v = Math.floor((Math.sin(t)+1)/2 * 255);
+      updateLightbar(v, v, v);
+    }, 40);
+  } else if(modeSelect.value==='rainbow'){
+    let t=0;
+    dynamicInterval=setInterval(()=>{
+      t+=0.02;
+      const r = Math.floor((Math.sin(t*2+0)*127)+128);
+      const g = Math.floor((Math.sin(t*2+2)*127)+128);
+      const b = Math.floor((Math.sin(t*2+4)*127)+128);
+      updateLightbar(r,g,b);
+    }, 40);
+  } else {
+    sliderChange();
+  }
+});
+sliderChange();
+
+/* ---------- Gamepad / Viewer logic ---------- */
+let gpIndex = null;
+const gpNameEl = document.getElementById('gp-name');
+const gpStatus = document.getElementById('gp-status');
+const gpId = document.getElementById('gp-id');
+const gpAxes = document.getElementById('gp-axes');
+const gpPressed = document.getElementById('gp-pressed');
+
+window.addEventListener('gamepadconnected', (e)=>{
+  gpIndex = e.gamepad.index;
+  gpNameEl.textContent = e.gamepad.id;
+  gpStatus.textContent = "Evet";
+  gpId.textContent = e.gamepad.id;
+});
+
+window.addEventListener('gamepaddisconnected', (e)=>{
+  if(gpIndex===e.gamepad.index) gpIndex = null;
+  gpNameEl.textContent = "Bağlı değil";
+  gpStatus.textContent = "Hayır";
+  gpId.textContent = "—";
+  gpAxes.textContent = "—";
+  gpPressed.textContent = "—";
+  // clear visual buttons
+  document.querySelectorAll('.btn.active').forEach(b=>b.classList.remove('active'));
+});
+
+function indexLabelFor(elemId){
+  const el = document.getElementById(elemId);
+  return el ? el : null;
+}
+
+// highlight button by DOM id(s)
+function setButtonActiveById(btnId, active){
+  const el = document.getElementById(btnId);
+  if(!el) return;
+  if(active) el.classList.add('active');
+  else el.classList.remove('active');
+}
+
+// Polling loop
+function poll(){
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  if(gpIndex!==null){
+    const gp = gps[gpIndex];
+    if(gp){
+      // show axes
+      gpAxes.textContent = gp.axes.map(a=>a.toFixed(2)).join(', ');
+      // buttons pressed list
+      const pressed = [];
+      gp.buttons.forEach((b,i)=>{
+        if(b.pressed) pressed.push(i);
+      });
+      gpPressed.textContent = pressed.length ? pressed.join(', ') : '—';
+
+      // some browsers map PS buttons differently.
+      // We'll use the actual indices: the SVG elements have ids like btn-0, btn-1, ..
+      // We'll simply iterate through first 20 buttons and toggle matching DOM ids if present.
+      for(let i=0;i<20;i++){
+        const domId = 'btn-'+i;
+        const isPressed = gp.buttons[i] && gp.buttons[i].pressed;
+        const el = document.getElementById(domId);
+        if(el){
+          if(isPressed) el.classList.add('active');
+          else el.classList.remove('active');
+        }
+      }
+
+      // axes to control left stick -> map to red slider (example)
+      // left stick horizontal = axes[0], vertical = axes[1]
+      if(typeof gp.axes[0] !== 'undefined'){
+        const lx = Math.round(((gp.axes[0] + 1)/2) * 255);
+        const ly = Math.round(((gp.axes[1] + 1)/2) * 255);
+        // map left stick x -> red, left stick y -> green
+        red.value = Math.round(lx);
+        green.value = Math.round(ly);
+        redVal.textContent = red.value;
+        greenVal.textContent = green.value;
+        // update bar only if static mode
+        if(modeSelect.value==='static') updateLightbar(+red.value,+green.value,+blue.value);
+      }
+    }
+  }
+  requestAnimationFrame(poll);
+}
+poll();
+
+/* ---------- Keyboard simulation for testing ---------- */
+let kbdEnabled = false;
+const kbdToggle = document.getElementById('kbd-toggle');
+kbdToggle.onclick = ()=>{
+  kbdEnabled = !kbdEnabled;
+  kbdToggle.textContent = kbdEnabled ? 'Klavye (Açık)' : 'Klavye';
+};
+const keyState = {};
+window.addEventListener('keydown', (e)=>{
+  if(!kbdEnabled) return;
+  if(keyState[e.code]) return;
+  keyState[e.code] = true;
+  // WASD control left stick -> affect red/green (same mapping)
+  if(e.code==='KeyW'){ green.value = Math.max(0
